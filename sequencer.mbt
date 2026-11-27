@@ -19,6 +19,7 @@ pub(all) enum Note {
 
 ///|
 /// Musical note duration relative to measure meter.
+/// Supports whole through 32nd notes as well as dotted durations (1.5x length).
 #derive(Eq, Debug)
 pub(all) enum Duration {
   Whole // 4 beats
@@ -26,6 +27,8 @@ pub(all) enum Duration {
   Quarter // 1 beat
   Eighth // 0.5 beat
   Sixteenth // 0.25 beat
+  ThirtySecond // 0.125 beat
+  Dotted(Duration) // 1.5x base duration
 }
 
 ///|
@@ -90,6 +93,8 @@ pub fn duration_to_seconds(duration : Duration, bpm : Int32) -> Double {
     Quarter => beat_sec * 1.0
     Eighth => beat_sec * 0.5
     Sixteenth => beat_sec * 0.25
+    ThirtySecond => beat_sec * 0.125
+    Dotted(inner) => duration_to_seconds(inner, bpm) * 1.5
   }
 }
 

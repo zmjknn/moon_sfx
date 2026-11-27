@@ -63,6 +63,24 @@ pub fn SfxParams::default() -> SfxParams {
 }
 
 ///|
+pub fn SfxParams::set_wave_type(self : SfxParams, wave : Waveform) -> Unit {
+  self.wave_type = wave
+  match wave {
+    Square(duty) => self.square_duty = duty
+    _ => ()
+  }
+}
+
+///|
+pub fn SfxParams::set_square_duty(self : SfxParams, duty : Double) -> Unit {
+  self.square_duty = duty
+  match self.wave_type {
+    Square(_) => self.wave_type = Square(duty)
+    _ => ()
+  }
+}
+
+///|
 pub fn SfxParams::set_master_volume(self : SfxParams, volume : Double) -> Unit {
   self.master_volume = volume
 }
@@ -116,7 +134,7 @@ pub fn SfxParams::set_repeat_speed(self : SfxParams, speed : Double) -> Unit {
 pub fn SfxParams::laser(seed : UInt32) -> SfxParams {
   let rng = Rng::new(seed)
   let p = SfxParams::default()
-  p.wave_type = if rng.next_double() < 0.5 { Square(0.5) } else { Sawtooth }
+  let is_square = rng.next_double() < 0.5
   p.start_freq = 500.0 + rng.next_double() * 600.0
   p.min_freq = 60.0
   p.freq_slide = -0.4 - rng.next_double() * 0.3
@@ -124,6 +142,7 @@ pub fn SfxParams::laser(seed : UInt32) -> SfxParams {
   p.sustain_time = 0.05 + rng.next_double() * 0.08
   p.decay_time = 0.08 + rng.next_double() * 0.12
   p.square_duty = 0.3 + rng.next_double() * 0.4
+  p.wave_type = if is_square { Square(p.square_duty) } else { Sawtooth }
   // Classic laser phaser offset and sweep
   p.phaser_offset = 0.05 + rng.next_double() * 0.1
   p.phaser_sweep = -0.05 - rng.next_double() * 0.05
@@ -136,13 +155,13 @@ pub fn SfxParams::laser(seed : UInt32) -> SfxParams {
 pub fn SfxParams::jump(seed : UInt32) -> SfxParams {
   let rng = Rng::new(seed)
   let p = SfxParams::default()
-  p.wave_type = Square(0.5)
   p.start_freq = 150.0 + rng.next_double() * 150.0
   p.freq_slide = 0.25 + rng.next_double() * 0.25
   p.attack_time = 0.003
   p.sustain_time = 0.08 + rng.next_double() * 0.08
   p.decay_time = 0.12 + rng.next_double() * 0.15
   p.square_duty = 0.4 + rng.next_double() * 0.2
+  p.wave_type = Square(p.square_duty)
   p
 }
 
@@ -190,7 +209,12 @@ pub fn SfxParams::coin(seed : UInt32) -> SfxParams {
 pub fn SfxParams::hit(seed : UInt32) -> SfxParams {
   let rng = Rng::new(seed)
   let p = SfxParams::default()
-  p.wave_type = if rng.next_double() < 0.5 { Noise } else { Square(0.25) }
+  if rng.next_double() < 0.5 {
+    p.wave_type = Noise
+  } else {
+    p.square_duty = 0.25
+    p.wave_type = Square(0.25)
+  }
   p.start_freq = 250.0 + rng.next_double() * 300.0
   p.freq_slide = -0.35 - rng.next_double() * 0.3
   p.attack_time = 0.002
@@ -255,12 +279,18 @@ pub fn SfxParams::burst(seed : UInt32) -> SfxParams {
 /// Generates a completely randomized retro sound effect covering all parameter dimensions.
 pub fn SfxParams::randomize(seed : UInt32) -> SfxParams {
   let rng = Rng::new(seed)
-  let wave = match (rng.next_u32() % 5U).reinterpret_as_int() {
+  let wave_kind = (rng.next_u32() % 5U).reinterpret_as_int()
+  let sampled_duty = 0.1 + rng.next_double() * 0.8
+  let wave = match wave_kind {
     0 => Waveform::Sine
-    1 => Waveform::Square(0.1 + rng.next_double() * 0.8)
+    1 => Waveform::Square(sampled_duty)
     2 => Waveform::Sawtooth
     3 => Waveform::Triangle
     _ => Waveform::Noise
+  }
+  let sq_duty = match wave {
+    Square(d) => d
+    _ => 0.1 + rng.next_double() * 0.8
   }
   {
     wave_type: wave,
@@ -268,7 +298,7 @@ pub fn SfxParams::randomize(seed : UInt32) -> SfxParams {
     min_freq: 20.0,
     freq_slide: rng.next_bipolar() * 0.5,
     freq_delta_slide: rng.next_bipolar() * 0.05,
-    square_duty: 0.1 + rng.next_double() * 0.8,
+    square_duty: sq_duty,
     duty_sweep: rng.next_bipolar() * 0.05,
     vibrato_depth: if rng.next_double() < 0.4 {
       rng.next_double() * 0.3
@@ -350,13 +380,19 @@ pub fn SfxParams::mutate(
     new_decay = 0.01
   }
 
+  let new_duty = perturb(self.square_duty, 0.1)
+  let new_wave = match self.wave_type {
+    Square(_) => Waveform::Square(new_duty)
+    other => other
+  }
+
   {
-    wave_type: self.wave_type,
+    wave_type: new_wave,
     start_freq: new_freq,
     min_freq: self.min_freq,
     freq_slide: perturb(self.freq_slide, 0.1),
     freq_delta_slide: self.freq_delta_slide,
-    square_duty: perturb(self.square_duty, 0.1),
+    square_duty: new_duty,
     duty_sweep: self.duty_sweep,
     vibrato_depth: perturb(self.vibrato_depth, 0.05),
     vibrato_speed: perturb(self.vibrato_speed, 2.0),
@@ -422,7 +458,15 @@ pub fn SfxParams::synthesize(
   }
   let min_f = if self.min_freq < 1.0 { 1.0 } else { self.min_freq }
   let mut freq_slide_acc = self.freq_slide
-  let mut current_duty = self.square_duty
+  let mut current_duty = match self.wave_type {
+    Square(d) =>
+      if (self.square_duty - 0.5).abs() > 0.0001 {
+        self.square_duty
+      } else {
+        d
+      }
+    _ => self.square_duty
+  }
   let mut phase = 0.0
 
   // 1. Cycle repeat setup

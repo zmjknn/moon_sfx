@@ -133,6 +133,45 @@ pub fn AudioBuffer::amplify(self : AudioBuffer, gain : Double) -> Unit {
 }
 
 ///|
+/// Applies a linear fade-in ramp from 0.0 to 1.0 over `duration_sec` seconds.
+/// Eliminates initial waveform discontinuity clicks at buffer start.
+pub fn AudioBuffer::fade_in(self : AudioBuffer, duration_sec : Double) -> Unit {
+  let len = self.samples.length()
+  if len == 0 || self.sample_rate <= 0 || duration_sec <= 0.0 {
+    return
+  }
+  let raw = (duration_sec * self.sample_rate.to_double()).to_int()
+  let count = if raw <= 0 { 0 } else if raw > len { len } else { raw }
+  if count == 0 {
+    return
+  }
+  let denom = count.to_double()
+  for i = 0; i < count; i = i + 1 {
+    self.samples[i] = self.samples[i] * (i.to_double() / denom)
+  }
+}
+
+///|
+/// Applies a linear fade-out ramp down to strict 0.0 at the end of the buffer over `duration_sec` seconds.
+/// Eliminates tail clicks when cutting or looping audio buffers.
+pub fn AudioBuffer::fade_out(self : AudioBuffer, duration_sec : Double) -> Unit {
+  let len = self.samples.length()
+  if len == 0 || self.sample_rate <= 0 || duration_sec <= 0.0 {
+    return
+  }
+  let raw = (duration_sec * self.sample_rate.to_double()).to_int()
+  let count = if raw <= 0 { 0 } else if raw > len { len } else { raw }
+  if count == 0 {
+    return
+  }
+  let denom = count.to_double()
+  for k = 0; k < count; k = k + 1 {
+    let idx = len - 1 - k
+    self.samples[idx] = self.samples[idx] * (k.to_double() / denom)
+  }
+}
+
+///|
 /// Smoothly soft-limits samples exceeding `threshold` using an algebraic saturation curve.
 /// Prevents harsh digital clipping when multiple sounds or loud gains are summed together.
 pub fn AudioBuffer::soft_limit(self : AudioBuffer, threshold : Double) -> Unit {

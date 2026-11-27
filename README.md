@@ -1,9 +1,11 @@
 # moon_sfx
 
+English | [简体中文](README_zh.md)
+
 [![CI](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml/badge.svg)](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml)
-[![MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261016-purple.svg)](https://www.moonbitlang.com)
+[![MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261104-purple.svg)](https://www.moonbitlang.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-58%20passed-brightgreen.svg)](https://github.com/zmjknn/moon_sfx)
+[![Tests](https://img.shields.io/badge/Tests-63%20passed-brightgreen.svg)](https://github.com/zmjknn/moon_sfx)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)](moon.mod)
 
 `moon_sfx` is an industrial-grade, zero-dependency procedural audio synthesizer, 8-bit retro game sound FX generator, and Microsoft RIFF WAVE binary encoder implemented in 100% pure [MoonBit](https://www.moonbitlang.com).
@@ -84,7 +86,7 @@ Ported, refactored, and type-safety enhanced with 100% mathematical algorithm co
     new Audio(dataUri).play();
     ```
 - **Interactive HTML5 Studio (`generate_html_playground`)**:
-  - Exports a self-contained, responsive dark-mode HTML page containing embedded audio clips, waveform descriptions, and instant audio playback controls.
+  - Exports a self-contained, responsive dark-mode HTML page containing embedded audio clips, waveform descriptions, instant browser playback controls, and one-click `.wav` download buttons.
 
 ### 7. FM (Frequency Modulation) Synthesis Engine (`fm.mbt`)
 Emulates classic Yamaha OPL2/OPL3 and Sega Genesis YM2612 sound chips via 2-operator Chowning FM algorithms:
@@ -97,22 +99,23 @@ Emulates classic Yamaha OPL2/OPL3 and Sega Genesis YM2612 sound chips via 2-oper
 
 ### 8. Music Macro Language (MML) Compiler (`mml.mbt`)
 Full retro MML parser compiling single-line score strings directly into playable PCM audio:
-- **Syntax**: `T<bpm>`, `O<octave>`, `>`, `<`, `L<length>`, `V<volume>`, notes `C-B` (with `#`, `+`, `-`), and rests `R`/`P`.
-- **One-Liner Melody Rendering**:
+- **Syntax**: `T<bpm>`, `O<octave>`, `>`, `<`, `L<length>`, `V<volume>`, notes `C-B` (with `#`, `+`, `-`), rests `R`/`P`, durations `1`..`32` (`Whole` through `ThirtySecond`), and dotted notes `.` (e.g., `C4.`, `R8.`, `L8.`).
+- **One-Liner Melody Rendering & WAV Export**:
   ```moonbit
-  let audio = @sfx.render_mml("T140 O4 C8 E8 G8 > C4", Square(0.5), ADSR::organ(), 44100)
+  let audio = @sfx.render_mml("T140 O4 C8. E16 G8 > C4", @sfx.Waveform::Square(0.5), @sfx.ADSR::organ(), 44100)
+  let wav   = @sfx.play_mml_wav("T140 O4 C8. E16 G8 > C4", @sfx.Waveform::Square(0.5), @sfx.ADSR::organ(), 44100)
   ```
 
 ### 9. Spatial Stereo & Multi-Track Game Mixer (`types.mbt`, `mixer.mbt`)
 - **StereoBuffer & Constant-Power Panning Law**:
   $$\theta = (\text{pan} + 1.0) \times \frac{\pi}{4}, \quad L = \cos(\theta), \quad R = \sin(\theta)$$
-- **Multi-Track Mixer**: Polyphonic multi-track scheduler with start time offsets, per-track volume, pan, and mute controls.
+- **Multi-Track Mixer & Fade Helpers**: Polyphonic multi-track scheduler with start time offsets, per-track volume, strict pan isolation at hard left/right, mute controls, and `AudioBuffer::fade_in` / `fade_out` click-prevention ramps.
 - **Master Soft Limiter**: Smooth algebraic saturation prevents harsh digital clipping when multiple sounds overlap.
 - **Stereo WAV Encoder**: Encodes 2-channel 16-bit interleaved PCM WAV files.
 
 ### 10. Native RIFF WAVE Binary Decoder (`wav.mbt`)
-- **Header Inspection (`inspect_wav`)**: Extracts sample rate, channels, bit depth, duration, and sample count without full decoding.
-- **Dual Decoder (`decode_wav`, `decode_wav_stereo`)**: Decodes standard 16-bit signed and 8-bit unsigned PCM WAV files back into `AudioBuffer` or `StereoBuffer` with zero external dependencies.
+- **Header Inspection (`inspect_wav`)**: Extracts sample rate, channels, bit depth, duration, and sample count with bounds checking, odd-length chunk word-alignment padding, and arbitrary `'fmt '`/`'data'` subchunk order support.
+- **Dual Decoder (`decode_wav`, `decode_wav_stereo`)**: Decodes standard 16-bit signed and 8-bit unsigned PCM WAV files (including multi-channel downmixing) back into `AudioBuffer` or `StereoBuffer` with zero external dependencies.
 
 ---
 
@@ -131,7 +134,7 @@ Or declare it in your `moon.mod.json`:
 ```json
 {
   "deps": {
-    "zmjknn/moon_sfx": "0.1.2"
+    "zmjknn/moon_sfx": "0.1.3"
   }
 }
 ```
@@ -213,35 +216,82 @@ Output preview:
   - Repeating Burst: 35500 bytes (17728 samples, 401 ms)
 
 2. Demonstrating Core Waveform Oscillators:
+------------------------------------------------------------------
   - Sine (440Hz): 8864 bytes
   - Square PWM 50% (440Hz): 8864 bytes
+  - Square PWM 25% (440Hz): 8864 bytes
   - Sawtooth (440Hz): 8864 bytes
   - Triangle (440Hz): 8864 bytes
   - White Noise: 8864 bytes
 
 3. Demonstrating DSP Digital Filters & Effects Pipeline:
+------------------------------------------------------------------
   - Base Sawtooth Tone: 8820 samples
   - Applied Biquad Low-Pass Filter (800Hz, Q=1.4): OK
   - Applied Cubic Overdrive Distortion (drive=3.0): OK
   - Applied Retro Lo-Fi Bitcrusher (4-bit, 4x downsample): OK
-  - Applied Feedback Delay / Echo (delay=40ms, feedback=0.5): OK
+  - Applied Feedback Delay / Echo & Fade In/Out: OK
 
 4. Demonstrating Musical Score Sequencer:
+------------------------------------------------------------------
   - Victory Fanfare (BPM 140, Square Lead):
     * Duration: 2464 ms
     * Samples:  108675
     * WAV Size: 217394 bytes
 
-5. Interactive HTML5 Audio Playground Generation:
-  - Generated Single-File HTML5 Audio Studio: 1202294 characters
+5. Demonstrating FM (Frequency Modulation) Synthesis Engine:
+------------------------------------------------------------------
+  - FM Yamaha DX7 E-Piano: 44144 bytes (1:1 ratio, dynamic brightness)
+  - FM Crystal Bell:       44144 bytes (inharmonic golden ratio)
+  - FM Sega Genesis Bass:  35324 bytes (1:2 ratio punchy slap)
+
+6. Demonstrating MML (Music Macro Language) Compiler:
+------------------------------------------------------------------
+  - MML Source: "T150 O4 C8. E16 G8 > C8. < B16 G8 C4"
+  - Compiled Samples: 70560 samples, 141164 bytes
+
+7. Demonstrating Stereo Panning & Multi-Track Game Mixer:
+------------------------------------------------------------------
+  - Rendered 2-Track Constant-Power Spatial Mix: 17640 frames
+  - Output Stereo WAV (2-ch, 16-bit): 70604 bytes
+
+8. Demonstrating Native WAV Decoder & Inspector:
+------------------------------------------------------------------
+  - Inspected Channels:    2
+  - Inspected Sample Rate: 44100 Hz
+  - Inspected Bit Depth:   16-bit PCM
+  - Inspected Samples:     17640
+  - Successfully decoded round-trip StereoBuffer: 17640 frames
+
+9. Interactive HTML5 Audio Playground Generation:
+------------------------------------------------------------------
+  - Generated Single-File HTML5 Audio Studio: 4347347 characters
   - Status: Ready for WebAssembly browser playback & zero-asset game audio!
+
+All synthesis pipelines verified successfully.
 ```
+
+---
+
+## API Reference
+
+| Module | Key Symbols | Summary |
+| :--- | :--- | :--- |
+| **Core Buffers** | `AudioBuffer::{new, with_silence, fade_in, fade_out, normalize, soft_limit, mix, to_stereo, to_data_uri}`, `StereoBuffer::{new, from_channels, from_mono, normalize, to_data_uri}` | Mono & stereo PCM floating-point buffers, fade ramps, soft limiter, and Base64 Data URIs |
+| **Oscillators** | `Waveform::{Sine, Square(Double), Sawtooth, Triangle, Noise}`, `sample_waveform`, `render_tone`, `Rng::new` | 5 mathematical oscillators and deterministic Xorshift32 PRNG |
+| **Envelopes** | `ADSR::{new, percussive, pad, organ, gain_at}`, `Curve::{Linear, Exponential}`, `AudioBuffer::apply_adsr` | 4-stage ADSR envelope shaping with linear and exponential transitions |
+| **SFXR Engine** | `SfxParams::{default, laser, jump, explosion, coin, hit, powerup, blip, burst, mutate, randomize, set_wave_type, set_square_duty, synthesize}` | Procedural retro SFX presets, mutator, randomizer, and 6-pillar modulation synthesis |
+| **DSP Effects** | `BiquadFilter::{new, update_cutoff, process}`, `FilterType`, `apply_filter`, `apply_overdrive`, `apply_echo`, `apply_bitcrush` | Robert Bristow-Johnson IIR filters and distortion/delay/quantization effects |
+| **FM Synthesis** | `render_fm_tone`, `render_fm_dynamic`, `fm_electric_piano`, `fm_bell`, `fm_brass`, `fm_slap_bass` | 2-operator Chowning FM tones and retro soundchip instrument presets |
+| **Sequencer & MML** | `Note`, `Duration::{Whole, Half, Quarter, Eighth, Sixteenth, ThirtySecond, Dotted(Duration)}`, `Score`, `note_to_frequency`, `duration_to_seconds`, `render_score`, `parse_mml`, `render_mml`, `play_mml_wav` | 12-TET pitch calculation, dotted/32nd durations, score sequencing, and MML compiler |
+| **Multi-Track Mixer** | `Mixer::{new, add_track, set_master_volume, duration, render_mono, render_stereo}`, `Track::{new, set_mute}` | Polyphonic time-offset scheduling, per-track pan/mute, and master limiting |
+| **WAV & Helpers** | `encode_wav_16bit`, `encode_wav_8bit`, `encode_wav_stereo_16bit`, `inspect_wav`, `decode_wav`, `decode_wav_stereo`, `to_base64`, `play_*_wav`, `generate_html_playground` | Standard RIFF WAVE codecs, inspector, one-line SFX generators, and downloadable HTML studio |
 
 ---
 
 ## Verification & Testing
 
-The package includes 58 deterministic unit, invariant, and round-trip tests covering:
+The package includes 63 deterministic unit, invariant, and round-trip tests verified across `wasm`, `wasm-gc`, `js`, and `native` targets:
 - Tomas Pettersson SFXR complete algorithm parity:
   - 频率滑动 (Frequency slide & delta acceleration slide)
   - 颤音 (Vibrato LFO depth & speed pitch modulation)
@@ -250,31 +300,37 @@ The package includes 58 deterministic unit, invariant, and round-trip tests cove
   - Phaser (1024-sample circular comb filter phase sweep)
   - 滤波扫描 (Dynamic Low-Pass & High-Pass cutoff sweep modulation)
 - Extreme parameter resilience and defensive guards (zero division, infinite loop, negative envelope/frequency/phaser sweeps)
-- Word-aligned odd-length RIFF chunk padding support
+- `SfxParams` direct `Square(duty)` duty-cycle synchronization and setter consistency
+- Word-aligned odd-length RIFF chunk padding, truncated `fmt ` guards, and out-of-order subchunk traversal
 - Strict stereo pan isolation invariants (pure left/right channel silence)
+- `AudioBuffer::fade_in` / `fade_out` ramp accuracy and zero-tail clamping
 - Corrupted WAV header detection and graceful error handling
 - Zero-sample empty buffer roundtrip encoding/decoding safety
 - Mathematical waveform phase boundary accuracy
 - Robert Bristow-Johnson biquad filter stability
 - ADSR envelope phase transitions (Attack, Decay, Sustain, Release)
 - RIFF WAVE binary header compliance and 16-bit/8-bit byte layout
-- Bi-directional WAV encoding and decoding round-trip integrity
+- Bi-directional WAV encoding and decoding round-trip integrity (including multi-channel downmix)
 - Stereo constant-power panning law and multi-track mixing
 - FM 2-operator frequency modulation and dynamic index decay
-- Music Macro Language (MML) syntax parsing and compilation
+- Music Macro Language (MML) syntax parsing (including dotted notes `.` and 32nd notes)
 - RFC 4648 Base64 official test vectors
 - 12-Tone equal temperament pitch calculation accuracy ($A_4 = 440\text{ Hz}$)
 - High-throughput multi-voice audio mixing and memory safety
 
-Run all tests:
+Run cross-target checks and tests:
 
 ```bash
-moon test
+moon check --target all
+moon test --target wasm
+moon test --target wasm-gc
+moon test --target js
+moon test --target native
 ```
 
 Result:
 ```text
-Total tests: 46, passed: 46, failed: 0.
+Total tests: 63, passed: 63, failed: 0.
 ```
 
 ---

@@ -76,7 +76,9 @@ fn main {
 
   let echoed = base_tone.clone()
   echoed.apply_echo(0.04, 0.5, 0.6)
-  println("  - Applied Feedback Delay / Echo (delay=40ms, feedback=0.5): OK")
+  echoed.fade_in(0.01)
+  echoed.fade_out(0.02)
+  println("  - Applied Feedback Delay / Echo & Fade In/Out: OK")
 
   println("")
   println("4. Demonstrating Musical Score Sequencer:")
@@ -108,9 +110,9 @@ fn main {
   println("")
   println("6. Demonstrating MML (Music Macro Language) Compiler:")
   println("------------------------------------------------------------------")
-  let mml_demo = "T150 O4 C8 E8 G8 > C8 < B8 G8 C4"
+  let mml_demo = "T150 O4 C8. E16 G8 > C8. < B16 G8 C4"
   let mml_audio = @lib.render_mml(mml_demo, @lib.Waveform::Square(0.5), @lib.ADSR::organ(), 44100)
-  let mml_wav = @lib.encode_wav_16bit(mml_audio)
+  let mml_wav = @lib.play_mml_wav(mml_demo, @lib.Waveform::Square(0.5), @lib.ADSR::organ(), 44100)
   println("  - MML Source: \"" + mml_demo + "\"")
   println("  - Compiled Samples: " + mml_audio.length().to_string() + " samples, " + mml_wav.length().to_string() + " bytes")
 

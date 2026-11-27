@@ -389,3 +389,157 @@ test "mml_malformed_input_graceful" {
   assert_eq(weird_bpm, 120)
   assert_eq(weird_score.length(), 0)
 }
+
+///|
+test "wav_out_of_order_chunks_and_truncated_fmt_guard" {
+  // 1. Construct a valid WAV where 'data' subchunk appears BEFORE 'fmt ' subchunk
+  let b = FixedArray::make(48, b'\x00')
+  b[0] = b'R'
+  b[1] = b'I'
+  b[2] = b'F'
+  b[3] = b'F'
+  write_u32_le(b, 4, 40)
+  b[8] = b'W'
+  b[9] = b'A'
+  b[10] = b'V'
+  b[11] = b'E'
+  // data chunk at offset 12 (4 bytes = 2 16-bit samples)
+  b[12] = b'd'
+  b[13] = b'a'
+  b[14] = b't'
+  b[15] = b'a'
+  write_u32_le(b, 16, 4)
+  write_u16_le(b, 20, 16384)
+  write_u16_le(b, 22, 32767)
+  // fmt chunk at offset 24 (16 bytes)
+  b[24] = b'f'
+  b[25] = b'm'
+  b[26] = b't'
+  b[27] = b' '
+  write_u32_le(b, 28, 16)
+  write_u16_le(b, 32, 1) // PCM
+  write_u16_le(b, 34, 1) // Mono
+  write_u32_le(b, 36, 44100) // Sample rate
+  write_u32_le(b, 40, 88200) // Byte rate
+  write_u16_le(b, 44, 2) // Block align
+  write_u16_le(b, 46, 16) // 16-bit
+
+  let wav_list = []
+  for byte in b {
+    wav_list.push(byte)
+  }
+  let reordered_wav = Bytes::from_array(wav_list)
+  let info = inspect_wav(reordered_wav).unwrap()
+  assert_eq(info.num_samples, 2)
+  assert_eq(info.sample_rate, 44100)
+  let dec = decode_wav(reordered_wav).unwrap()
+  assert_eq(dec.length(), 2)
+  assert_true((dec.get(0) - 0.5).abs() < 0.01)
+  assert_true((dec.get(1) - 1.0).abs() < 0.01)
+
+  // 2. Truncated 'fmt ' subchunk near EOF must return Err cleanly (no panic)
+  let trunc = FixedArray::make(44, b'\x00')
+  trunc[0] = b'R'
+  trunc[1] = b'I'
+  trunc[2] = b'F'
+  trunc[3] = b'F'
+  write_u32_le(trunc, 4, 36)
+  trunc[8] = b'W'
+  trunc[9] = b'A'
+  trunc[10] = b'V'
+  trunc[11] = b'E'
+  trunc[12] = b'f'
+  trunc[13] = b'm'
+  trunc[14] = b't'
+  trunc[15] = b' '
+  write_u32_le(trunc, 16, 4) // Invalid fmt length (< 16)
+  let trunc_list = []
+  for byte in trunc {
+    trunc_list.push(byte)
+  }
+  assert_true(is_err(inspect_wav(Bytes::from_array(trunc_list))))
+}
+
+///|
+test "sfxr_wave_type_square_duty_sync" {
+  // Direct mutation of p.wave_type = Square(0.2) must honor 0.2 duty cycle (not silent 0.5 default)
+  let p_narrow = SfxParams::default()
+  p_narrow.start_freq = 441.0 // exact 100 samples per period at 44100Hz
+  p_narrow.attack_time = 0.0001
+  p_narrow.sustain_time = 0.05
+  p_narrow.decay_time = 0.05
+  p_narrow.wave_type = Square(0.2)
+
+  let buf_narrow = p_narrow.synthesize(44100)
+  // At 441Hz/44100Hz, phase=0.3 is at sample index 30 (inside sustain plateau around t=0.00068s)
+  // For duty=0.2, sample[30] is already negative (< 0.0); for duty=0.5 it would be positive (> 0.0)
+  assert_true(buf_narrow.get(30) < 0.0)
+
+  // Setter synchronization check
+  let p_setter = SfxParams::laser(5U)
+  p_setter.set_wave_type(Square(0.8))
+  assert_true((p_setter.square_duty - 0.8).abs() < 0.0001)
+  p_setter.set_square_duty(0.3)
+  assert_eq(p_setter.wave_type, Waveform::Square(0.3))
+}
+
+///|
+test "audio_buffer_fade_in_and_fade_out" {
+  let buf = AudioBuffer::new(1000, 100)
+  for _ in 0..<100 {
+    buf.push(1.0)
+  }
+  // Fade in 20ms (20 samples) and fade out 20ms (20 samples)
+  buf.fade_in(0.02)
+  buf.fade_out(0.02)
+
+  assert_eq(buf.get(0), 0.0)
+  assert_true((buf.get(10) - 0.5).abs() < 0.001)
+  assert_true((buf.get(50) - 1.0).abs() < 0.001)
+  assert_true((buf.get(89) - 0.5).abs() < 0.001)
+  assert_eq(buf.get(99), 0.0)
+
+  // Fade longer than total buffer duration must clamp safely without NaN/panic
+  buf.fade_out(10.0)
+  assert_eq(buf.get(99), 0.0)
+  assert_true(!buf.get(0).is_nan())
+}
+
+///|
+test "mml_dotted_and_thirty_second_notes" {
+  let (score, bpm) = parse_mml("T120 O4 L8. C4 C4. C32 R8. C")
+  assert_eq(bpm, 120)
+  assert_eq(score.length(), 5)
+  assert_eq(score.items[0].duration, Duration::Quarter)
+  assert_eq(score.items[1].duration, Duration::Dotted(Duration::Quarter))
+  assert_eq(score.items[2].duration, Duration::ThirtySecond)
+  assert_eq(score.items[3].duration, Duration::Dotted(Duration::Eighth))
+  assert_eq(score.items[4].duration, Duration::Dotted(Duration::Eighth))
+
+  // Verify timing ratios
+  let q_sec = duration_to_seconds(Quarter, 120)
+  let qd_sec = duration_to_seconds(Dotted(Quarter), 120)
+  let s16_sec = duration_to_seconds(Sixteenth, 120)
+  let s32_sec = duration_to_seconds(ThirtySecond, 120)
+  assert_true((qd_sec - q_sec * 1.5).abs() < 0.0001)
+  assert_true((s32_sec - s16_sec * 0.5).abs() < 0.0001)
+
+  // Verify one-liner WAV export for dotted MML
+  let wav = play_mml_wav(
+    "T120 O4 C8. D16 E4.",
+    Square(0.5),
+    ADSR::organ(),
+    22050,
+  )
+  let info = inspect_wav(wav).unwrap()
+  assert_true(info.num_samples > 0)
+  assert_eq(info.sample_rate, 22050)
+}
+
+///|
+test "html_playground_download_links_verified" {
+  let html = generate_html_playground()
+  assert_true(html.contains("download=\"laser.wav\""))
+  assert_true(html.contains("download=\"stereo_mixer.wav\""))
+  assert_true(html.contains("Download .wav"))
+}

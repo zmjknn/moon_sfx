@@ -356,6 +356,27 @@ fn read_u32_le(bytes : Bytes, offset : Int32) -> Int32 {
 }
 
 ///|
+/// Searches for the start offset of the PCM payload inside the 'data' subchunk.
+fn find_data_chunk_offset(bytes : Bytes) -> Int32? {
+  let mut offset = 12
+  while offset + 8 <= bytes.length() {
+    if bytes[offset] == b'd' &&
+      bytes[offset + 1] == b'a' &&
+      bytes[offset + 2] == b't' &&
+      bytes[offset + 3] == b'a' {
+      return Some(offset + 8)
+    }
+    let chunk_len = read_u32_le(bytes, offset + 4)
+    if chunk_len < 0 {
+      return None
+    }
+    let padded_len = if chunk_len % 2 == 1 { chunk_len + 1 } else { chunk_len }
+    offset = offset + 8 + padded_len
+  }
+  None
+}
+
+///|
 /// Inspects metadata from a RIFF WAVE byte stream without fully decoding all audio samples.
 pub fn inspect_wav(bytes : Bytes) -> Result[WavInfo, String] {
   if bytes.length() < 44 {
@@ -375,7 +396,7 @@ pub fn inspect_wav(bytes : Bytes) -> Result[WavInfo, String] {
     bytes[11] != b'E' {
     return Err("Invalid WAV file: missing 'WAVE' format signature")
   }
-  // Search for fmt and data chunks
+  // Search for fmt and data chunks (supports arbitrary chunk order)
   let mut offset = 12
   let mut fmt_found = false
   let mut data_found = false
@@ -395,6 +416,9 @@ pub fn inspect_wav(bytes : Bytes) -> Result[WavInfo, String] {
     }
 
     if c0 == b'f' && c1 == b'm' && c2 == b't' && c3 == b' ' {
+      if chunk_len < 16 || offset + 24 > bytes.length() {
+        return Err("Corrupted WAV file: truncated 'fmt ' subchunk")
+      }
       fmt_found = true
       let audio_format = read_u16_le(bytes, offset + 8)
       if audio_format != 1 {
@@ -408,6 +432,9 @@ pub fn inspect_wav(bytes : Bytes) -> Result[WavInfo, String] {
     } else if c0 == b'd' && c1 == b'a' && c2 == b't' && c3 == b'a' {
       data_found = true
       data_size = chunk_len
+    }
+
+    if fmt_found && data_found {
       break
     }
 
@@ -421,22 +448,23 @@ pub fn inspect_wav(bytes : Bytes) -> Result[WavInfo, String] {
   if !data_found {
     return Err("Corrupted WAV file: 'data' subchunk not found")
   }
+  if num_channels <= 0 || sample_rate <= 0 || bits_per_sample <= 0 {
+    return Err(
+      "Corrupted WAV file: invalid channel count, sample rate, or bit depth",
+    )
+  }
 
   let bytes_per_sample = bits_per_sample / 8
   let block_align = num_channels * bytes_per_sample
   let num_samples = if block_align > 0 { data_size / block_align } else { 0 }
-  let duration = if sample_rate > 0 {
-    num_samples.to_double() / sample_rate.to_double()
-  } else {
-    0.0
-  }
+  let duration = num_samples.to_double() / sample_rate.to_double()
 
   Ok({ sample_rate, num_channels, bits_per_sample, num_samples, duration, })
 }
 
 ///|
 /// Decodes a RIFF WAVE byte stream into a mono AudioBuffer.
-/// If the file is stereo, both channels are averaged into mono.
+/// Multi-channel PCM streams are downmixed evenly by averaging all channels per frame.
 pub fn decode_wav(bytes : Bytes) -> Result[AudioBuffer, String] {
   let info = match inspect_wav(bytes) {
     Ok(inf) => inf
@@ -449,66 +477,35 @@ pub fn decode_wav(bytes : Bytes) -> Result[AudioBuffer, String] {
     )
   }
 
-  // Find data offset
-  let mut offset = 12
-  let mut data_offset = 44
-  while offset + 8 <= bytes.length() {
-    if bytes[offset] == b'd' &&
-      bytes[offset + 1] == b'a' &&
-      bytes[offset + 2] == b't' &&
-      bytes[offset + 3] == b'a' {
-      data_offset = offset + 8
-      break
-    }
-    let chunk_len = read_u32_le(bytes, offset + 4)
-    if chunk_len < 0 {
-      break
-    }
-    let padded_len = if chunk_len % 2 == 1 { chunk_len + 1 } else { chunk_len }
-    offset = offset + 8 + padded_len
+  let data_offset = match find_data_chunk_offset(bytes) {
+    Some(off) => off
+    None => return Err("Corrupted WAV file: 'data' subchunk not found")
   }
 
   let samples = Array::make(info.num_samples, 0.0)
   let bytes_per_sample = info.bits_per_sample / 8
   let block_align = info.num_channels * bytes_per_sample
+  let ch_count = info.num_channels.to_double()
 
-  if info.bits_per_sample == 16 {
-    for i = 0; i < info.num_samples; i = i + 1 {
-      let frame_offset = data_offset + i * block_align
-      if frame_offset + block_align > bytes.length() {
-        break
-      }
-      if info.num_channels == 1 {
-        let raw = read_u16_le(bytes, frame_offset)
+  for i = 0; i < info.num_samples; i = i + 1 {
+    let frame_offset = data_offset + i * block_align
+    if frame_offset + block_align > bytes.length() {
+      break
+    }
+    let mut sum = 0.0
+    for ch = 0; ch < info.num_channels; ch = ch + 1 {
+      let s_off = frame_offset + ch * bytes_per_sample
+      let norm = if info.bits_per_sample == 16 {
+        let raw = read_u16_le(bytes, s_off)
         let signed_val = if raw >= 32768 { raw - 65536 } else { raw }
-        samples[i] = signed_val.to_double() / 32768.0
+        signed_val.to_double() / 32768.0
       } else {
-        // Average left and right
-        let raw_l = read_u16_le(bytes, frame_offset)
-        let s_l = if raw_l >= 32768 { raw_l - 65536 } else { raw_l }
-        let raw_r = read_u16_le(bytes, frame_offset + 2)
-        let s_r = if raw_r >= 32768 { raw_r - 65536 } else { raw_r }
-        samples[i] = (s_l.to_double() + s_r.to_double()) / (2.0 * 32768.0)
+        let b = bytes[s_off].to_int() & 0xff
+        (b.to_double() - 128.0) / 128.0
       }
+      sum = sum + norm
     }
-  } else {
-    // 8-bit unsigned PCM
-    for i = 0; i < info.num_samples; i = i + 1 {
-      let frame_offset = data_offset + i * block_align
-      if frame_offset + block_align > bytes.length() {
-        break
-      }
-      if info.num_channels == 1 {
-        let b = bytes[frame_offset].to_int() & 0xff
-        samples[i] = (b.to_double() - 128.0) / 128.0
-      } else {
-        let bl = bytes[frame_offset].to_int() & 0xff
-        let br = bytes[frame_offset + 1].to_int() & 0xff
-        let sl = (bl.to_double() - 128.0) / 128.0
-        let sr = (br.to_double() - 128.0) / 128.0
-        samples[i] = (sl + sr) * 0.5
-      }
-    }
+    samples[i] = sum / ch_count
   }
 
   Ok({ sample_rate: info.sample_rate, samples, })
@@ -532,22 +529,9 @@ pub fn decode_wav_stereo(bytes : Bytes) -> Result[StereoBuffer, String] {
     return Err("Unsupported bit depth: only 16-bit and 8-bit are supported")
   }
 
-  let mut offset = 12
-  let mut data_offset = 44
-  while offset + 8 <= bytes.length() {
-    if bytes[offset] == b'd' &&
-      bytes[offset + 1] == b'a' &&
-      bytes[offset + 2] == b't' &&
-      bytes[offset + 3] == b'a' {
-      data_offset = offset + 8
-      break
-    }
-    let chunk_len = read_u32_le(bytes, offset + 4)
-    if chunk_len < 0 {
-      break
-    }
-    let padded_len = if chunk_len % 2 == 1 { chunk_len + 1 } else { chunk_len }
-    offset = offset + 8 + padded_len
+  let data_offset = match find_data_chunk_offset(bytes) {
+    Some(off) => off
+    None => return Err("Corrupted WAV file: 'data' subchunk not found")
   }
 
   let left_samples = Array::make(info.num_samples, 0.0)

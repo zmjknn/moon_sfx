@@ -21,14 +21,18 @@ jobs:
       - name: Check MoonBit version
         run: moon version
 
-      - name: Type check project
-        run: moon check
+      - name: Type check all targets
+        run: moon check --target all
 
-      - name: Run all test suites
-        run: moon test
+      - name: Run tests across backends (wasm, wasm-gc, js, native)
+        run: |
+          moon test --target wasm
+          moon test --target wasm-gc
+          moon test --target js
+          moon test --target native
 
       - name: Build project
-        run: moon build
+        run: moon build --target wasm
 
       - name: Run CLI demonstration
         run: moon run cmd/main

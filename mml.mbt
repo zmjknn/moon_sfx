@@ -34,7 +34,7 @@ fn parse_int_digits(s : String, start : Int32) -> (Int32, Int32) {
 }
 
 ///|
-/// Maps a numeric duration value (1, 2, 4, 8, 16) to the Duration enum.
+/// Maps a numeric duration value (1, 2, 4, 8, 16, 32) to the Duration enum.
 fn number_to_duration(num : Int32, default_dur : Duration) -> Duration {
   match num {
     1 => Whole
@@ -42,7 +42,22 @@ fn number_to_duration(num : Int32, default_dur : Duration) -> Duration {
     4 => Quarter
     8 => Eighth
     16 => Sixteenth
+    32 => ThirtySecond
     _ => default_dur
+  }
+}
+
+///|
+/// Consumes an optional trailing dotted multiplier '.' and returns the updated duration and index.
+fn parse_optional_dot(
+  s : String,
+  idx : Int32,
+  base_dur : Duration,
+) -> (Duration, Int32) {
+  if idx < s.length() && char_at(s, idx) == '.' {
+    (Dotted(base_dur), idx + 1)
+  } else {
+    (base_dur, idx)
   }
 }
 
@@ -155,9 +170,15 @@ pub fn parse_mml(mml : String) -> (Score, Int32) {
 
       // Default Length
       'L' | 'l' => {
-        let (val, next_i) = parse_int_digits(mml, i + 1)
-        if val > 0 {
-          default_dur = number_to_duration(val, default_dur)
+        let (val, val_end) = parse_int_digits(mml, i + 1)
+        let base_dur = if val > 0 {
+          number_to_duration(val, default_dur)
+        } else {
+          default_dur
+        }
+        let (final_dur, next_i) = parse_optional_dot(mml, val_end, base_dur)
+        if val > 0 || val_end != next_i {
+          default_dur = final_dur
         }
         i = next_i
       }
@@ -174,12 +195,13 @@ pub fn parse_mml(mml : String) -> (Score, Int32) {
 
       // Rest (Silence)
       'R' | 'r' | 'P' | 'p' => {
-        let (val, next_i) = parse_int_digits(mml, i + 1)
-        let dur = if val > 0 {
+        let (val, val_end) = parse_int_digits(mml, i + 1)
+        let base_dur = if val > 0 {
           number_to_duration(val, default_dur)
         } else {
           default_dur
         }
+        let (dur, next_i) = parse_optional_dot(mml, val_end, base_dur)
         score.add(Rest, octave, dur, 0.0)
         i = next_i
       }
@@ -209,12 +231,13 @@ pub fn parse_mml(mml : String) -> (Score, Int32) {
           }
         }
 
-        let (val, next_i) = parse_int_digits(mml, cur_i)
-        let dur = if val > 0 {
+        let (val, val_end) = parse_int_digits(mml, cur_i)
+        let base_dur = if val > 0 {
           number_to_duration(val, default_dur)
         } else {
           default_dur
         }
+        let (dur, next_i) = parse_optional_dot(mml, val_end, base_dur)
         let pitch = parse_pitch(ch, accidental)
         score.add(pitch, octave, dur, volume)
         i = next_i
