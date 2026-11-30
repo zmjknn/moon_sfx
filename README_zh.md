@@ -3,7 +3,7 @@
 [English](README.md) | 简体中文
 
 [![CI](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml/badge.svg)](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml)
-[![MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261104-purple.svg)](https://www.moonbitlang.com)
+[![moonc](https://img.shields.io/badge/moonc-%3E%3D1.0.0--rc1-purple.svg)](https://www.moonbitlang.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-63%20passed-brightgreen.svg)](https://github.com/zmjknn/moon_sfx)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)](moon.mod)
@@ -57,13 +57,11 @@
 moon add zmjknn/moon_sfx
 ```
 
-或在 `moon.mod.json` / `moon.mod` 中声明：
+或在 `moon.mod` 的 `import` 块中声明：
 
-```json
-{
-  "deps": {
-    "zmjknn/moon_sfx": "0.1.3"
-  }
+```moonbit
+import {
+  "zmjknn/moon_sfx@0.1.4",
 }
 ```
 
@@ -139,7 +137,7 @@ fn create_mml_clip() -> Bytes {
 moon run cmd/main
 ```
 
-运行全部单元测试与多后端交叉编译检查（CI 已覆盖 `wasm`、`wasm-gc`、`js` 与 `native`）：
+运行全部单元测试与多后端交叉编译检查（基于 `moonc >= 1.0.0-rc1` 验证，CI 已覆盖 `wasm`、`wasm-gc`、`js` 与 `native`）：
 
 ```bash
 moon check --target all

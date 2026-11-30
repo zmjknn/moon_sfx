@@ -66,5 +66,5 @@ moon_sfx 是一个纯原生、零外部依赖的过程化音频合成与复古�
 
 8、GitHub 仓库链接与有效提交说明
 GitHub 仓库链接：https://github.com/zmjknn/moon_sfx
-有效提交记录：仓库已包含 30 个以上清晰、语义明确的开发 Commit，涵盖架构设计、波形合成、包络调制、DSP 滤波、sfxr 核心算法、FM 调频合成、MML 编译扩展、多轨混音、WAV 双向编解码与边界加固、多后端 CI 流水线及双语文档完善，遵循 Conventional Commits 规范。
-自动化验证与双语文档：内置 63 组覆盖全面的单元测试与边界回归测试（覆盖波形精度、ADSR 状态机、滤波器稳定性、sfxr 核心链路与防崩溃/防除零边界、占空比字段一致性、FM 动态调制、MML 附点与 32 分音符解析、WAV 双向编解码/奇数块字节对齐/乱序块与截断头部校验、立体声硬声道隔离、fade_in/fade_out 淡入淡出及多轨混音），在 `wasm`、`wasm-gc`、`native` 目标下实测 100% 通过（63/63）；仓库配备完整的英文（README.md）与中文（README_zh.md）双语文档及完整 API 速查表；已配置 GitHub Actions 自动化 CI 流水线覆盖 `moon check --target all` 及 `wasm`/`wasm-gc`/`js`/`native` 多后端测试，且已在 mooncakes.io 发布可用版本。
+有效提交记录：仓库已包含 31 个以上清晰、语义明确的开发 Commit，涵盖架构设计、波形合成、包络调制、DSP 滤波、sfxr 核心算法、FM 调频合成、MML 编译扩展、多轨混音、WAV 双向编解码与边界加固、多后端 CI 流水线、MoonBit 1.0 工具链适配及双语文档完善，遵循 Conventional Commits 规范。
+自动化验证与双语文档：内置 63 组覆盖全面的单元测试与边界回归测试（覆盖波形精度、ADSR 状态机、滤波器稳定性、sfxr 核心链路与防崩溃/防除零边界、占空比字段一致性、FM 动态调制、MML 附点与 32 分音符解析、WAV 双向编解码/奇数块字节对齐/乱序块与截断头部校验、立体声硬声道隔离、fade_in/fade_out 淡入淡出及多轨混音），已在 `moonc v1.0.0-rc1+3c0520448` 工具链的 `wasm`、`wasm-gc`、`native` 目标下实测 100% 通过（63/63）；仓库配备完整的英文（README.md）与中文（README_zh.md）双语文档及完整 API 速查表；已配置 GitHub Actions 自动化 CI 流水线覆盖 `moon check --target all` 及 `wasm`/`wasm-gc`/`js`/`native` 多后端测试，且已在 mooncakes.io 发布可用版本（v0.1.4）。

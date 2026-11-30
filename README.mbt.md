@@ -3,7 +3,7 @@
 English | [简体中文](README_zh.md)
 
 [![CI](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml/badge.svg)](https://github.com/zmjknn/moon_sfx/actions/workflows/ci.yml)
-[![MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261104-purple.svg)](https://www.moonbitlang.com)
+[![moonc](https://img.shields.io/badge/moonc-%3E%3D1.0.0--rc1-purple.svg)](https://www.moonbitlang.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-63%20passed-brightgreen.svg)](https://github.com/zmjknn/moon_sfx)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)](moon.mod)
@@ -134,13 +134,12 @@ Add `zmjknn/moon_sfx` to your `moon.mod`:
 moon add zmjknn/moon_sfx
 ```
 
-Or declare it in your `moon.mod.json`:
+Or declare it in your `moon.mod`:
 
-```json
-{
-  "deps": {
-    "zmjknn/moon_sfx": "0.1.3"
-  }
+```moonbit nocheck
+///|
+import {
+  "zmjknn/moon_sfx@0.1.4",
 }
 ```
 
@@ -337,7 +336,7 @@ The package includes 63 deterministic unit, invariant, and round-trip tests veri
 - 12-Tone equal temperament pitch calculation accuracy ($A_4 = 440\text{ Hz}$)
 - High-throughput multi-voice audio mixing and memory safety
 
-Run cross-target checks and tests:
+Run cross-target checks and tests (verified on `moonc v1.0.0-rc1+3c0520448`):
 
 ```bash
 moon check --target all

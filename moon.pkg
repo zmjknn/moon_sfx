@@ -2,4 +2,4 @@ import {
   "moonbitlang/core/math",
 }
 
-warnings = "-25-79"
+warnings = "-25"
